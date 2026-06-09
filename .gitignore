@@ -1,0 +1,14 @@
+# Recorded audio and generated results are not version-controlled
+clips/*.wav
+results/*.png
+results/*.json
+
+# Keep the directories themselves
+!clips/.gitkeep
+!results/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
