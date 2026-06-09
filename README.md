@@ -31,12 +31,23 @@ python -m unittest discover tests
 # Prove "plastic beats static" on synthetic voice-like data (no mic needed)
 python experiment.py --synthetic
 
+# Forecast-next mode: predict your NEXT clip's mood from how you sound now
+python experiment.py --synthetic --mode forecast-next
+
 # Record your own voice clips with mood/energy labels
 python recorder.py
 
-# Run the experiment on your recorded clips -> results/learning_curve.png
-python experiment.py --data clips/
+# Run the experiment on your recorded clips -> results/learning_curve_infer.png
+python experiment.py --data clips/                       # infer-now (default)
+python experiment.py --data clips/ --mode forecast-next  # time-series forecast
 ```
+
+## Prediction modes
+
+| Mode | What it predicts |
+|------|------------------|
+| `infer-now` (default) | this clip's (valence, arousal) from this clip's voice |
+| `forecast-next` | the *next* clip's mood from the current clip — treats mood as a time series |
 
 ## Modules
 
