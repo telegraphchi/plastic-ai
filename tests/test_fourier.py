@@ -38,6 +38,18 @@ class TestFourier(unittest.TestCase):
         self.assertEqual(feats.shape, (config.FEATURE_DIM,))
         self.assertTrue(np.all(np.isfinite(feats)))
 
+    def test_write_then_read_wav_roundtrips(self):
+        path = os.path.join(config.RESULTS_DIR, "_test_roundtrip.wav")
+        original = make_tone(440.0)
+        fourier.write_wav(path, original)
+        try:
+            back = fourier.read_wav(path)
+            self.assertEqual(len(back), len(original))
+            # 16-bit quantization loses a little precision, but should be close.
+            self.assertLess(np.max(np.abs(back - original)), 1e-3)
+        finally:
+            os.remove(path)
+
     def test_clip_to_features_reads_wav(self):
         # Write a real 16-bit WAV, then extract features from the path.
         path = os.path.join(config.RESULTS_DIR, "_test_tone.wav")

@@ -25,22 +25,30 @@ voice -> Fourier (STFT) -> spectral features -> [frozen backbone + Hebbian fast-
 ## Quick start
 
 ```bash
-# Run all tests
-python -m unittest discover tests
+# Run all unit tests
+python3 -m unittest discover tests
+
+# Full end-to-end test (pipeline + experiments + demo): exits 0 only if all pass
+bash e2e_test.sh
 
 # Prove "plastic beats static" on synthetic voice-like data (no mic needed)
-python experiment.py --synthetic
+python3 experiment.py --synthetic
 
 # Forecast-next mode: predict your NEXT clip's mood from how you sound now
-python experiment.py --synthetic --mode forecast-next
+python3 experiment.py --synthetic --mode forecast-next
+
+# Save synthetic voices as .wav so you can LISTEN to them (results/demo_voices/)
+python3 demo_voices.py
 
 # Record your own voice clips with mood/energy labels
-python recorder.py
+python3 recorder.py
 
 # Run the experiment on your recorded clips -> results/learning_curve_infer.png
-python experiment.py --data clips/                       # infer-now (default)
-python experiment.py --data clips/ --mode forecast-next  # time-series forecast
+python3 experiment.py --data clips/                       # infer-now (default)
+python3 experiment.py --data clips/ --mode forecast-next  # time-series forecast
 ```
+
+> Note: this machine has `python3` (not `python`).
 
 ## Prediction modes
 
@@ -59,4 +67,7 @@ python experiment.py --data clips/ --mode forecast-next  # time-series forecast
 | `experiment.py` | replay clips through both models, record errors |
 | `metrics.py` | learning-curve plot + JSON summary |
 | `recorder.py` | record + label voice clips via arecord |
+| `synth.py` | synthetic drifting-voice person (for mic-free experiments) |
+| `demo_voices.py` | save synthetic voices as playable .wav files |
 | `config.py` | shared constants and seeds |
+| `e2e_test.sh` | end-to-end test of the whole pipeline |

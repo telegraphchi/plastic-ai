@@ -54,6 +54,20 @@ def read_wav(path):
     return samples
 
 
+def write_wav(path, samples, sample_rate=config.SAMPLE_RATE):
+    """Write float samples in [-1, 1] to a mono 16-bit WAV (inverse of read_wav)."""
+    import os
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    # Map the -1..1 decimals back to whole numbers -32767..32767 that WAV stores.
+    pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype(np.int16)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)          # mono
+        w.setsampwidth(2)          # 2 bytes = 16-bit
+        w.setframerate(sample_rate)
+        w.writeframes(pcm.tobytes())
+    return path
+
+
 def _frame(samples):
     """Split samples into overlapping Hann-windowed frames -> (n_frames, frame_len)."""
     if len(samples) < _FRAME_LEN:       # too short? pad with zeros to one frame

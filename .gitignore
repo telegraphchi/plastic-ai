@@ -1,7 +1,11 @@
 # Recorded audio and generated results are not version-controlled
 clips/*.wav
+# personal mood labels — keep private
+clips/labels.csv
 results/*.png
 results/*.json
+# generated synthetic demo clips (regenerable)
+results/demo_voices/
 
 # Keep the directories themselves
 !clips/.gitkeep
