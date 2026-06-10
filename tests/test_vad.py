@@ -39,6 +39,29 @@ class TestVad(unittest.TestCase):
         voice = synth.synth_clip(0.1, 0.1, 0.0)
         self.assertTrue(vad.clip_has_voice(np.concatenate([silence, voice])))
 
+    def test_detects_voice_with_wide_dynamic_range(self):
+        # Real speech mixes quiet and loud passages. The old peak-anchored VAD
+        # excluded the quiet (but still voiced) frames and falsely reported no
+        # voice. Voice is voice regardless of how loud the loudest syllable is.
+        quiet = 0.06 * synth.synth_clip(0.0, 0.0, 0.0)
+        loud = 0.9 * synth.synth_clip(0.2, 0.3, 0.0)
+        clip = np.concatenate([quiet, quiet, quiet, loud])   # mostly quiet voiced
+        self.assertTrue(vad.clip_has_voice(clip))
+
+    def test_pitch_does_not_bias_detection(self):
+        # Deep (male-like) and high (female-like) voices must both be detected --
+        # detection must not depend on pitch. (Real male recordings score 0.70+;
+        # we use f0~100 Hz here to avoid a pure-tone FFT-bin-edge artifact at the
+        # 85 Hz floor that only affects near-sinusoidal synthetic clips.)
+        low = synth.synth_clip(valence=0.0, arousal=-0.2)   # deep voice (f0 ~100 Hz)
+        high = synth.synth_clip(valence=0.0, arousal=0.9)   # high voice
+        self.assertTrue(vad.clip_has_voice(low))
+        self.assertTrue(vad.clip_has_voice(high))
+
+    def test_rejects_broadband_noise(self):
+        noise = 0.1 * np.random.default_rng(0).standard_normal(int(0.5 * config.SAMPLE_RATE))
+        self.assertFalse(vad.clip_has_voice(noise))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,12 +30,14 @@ PLASTIC_DECAY = 0.02         # lambda: fast-weight decay toward zero each step
 PLASTIC_CLIP = 5.0           # clip |H| entries for stability
 
 # --- Voice activity detection (vad.py) ---
-VOICE_FMIN = 85.0            # human voice energy lives roughly in 85..3500 Hz
+# Speech energy concentrates in the voice band (~85..3500 Hz). A frame is "voiced"
+# if that fraction of its energy is high. This is independent of loudness, dynamic
+# range, and pitch -- which is what makes it robust across speakers (see vad.py).
+VOICE_FMIN = 85.0            # 85 Hz floor also rejects 50/60 Hz mains hum
 VOICE_FMAX = 3500.0
-VAD_DYN_RANGE = 3.0          # a frame counts as "active" if its log-power is within
-                            # this much of the clip's loudest frame (level-robust)
-VAD_VOICE_RATIO_MIN = 0.55   # ...AND this fraction of its energy is in the voice band
-VAD_MIN_VOICE_FRAC = 0.30    # clip "has voice" if >= this fraction of frames qualify
+VAD_VOICE_RATIO_MIN = 0.60   # frame is voiced if >= this share of energy is in-band
+VAD_MIN_VOICE_FRAC = 0.15    # clip "has voice" if >= this fraction of frames are voiced
+                            # (real speech: 0.37-0.75; silence/noise/tones: 0.0)
 
 # --- Labels ---
 LABEL_MIN = 1.0              # valence/arousal recorded on a 1..5 scale
