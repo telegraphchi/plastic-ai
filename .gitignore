@@ -8,6 +8,8 @@ clips/*.m4a
 clips/labels.csv
 results/*.png
 results/*.json
+# downloaded sample audio (regenerable, not ours to commit)
+samples/
 # generated synthetic demo clips (regenerable)
 results/demo_voices/
 # saved scenario voice data (regenerable)
