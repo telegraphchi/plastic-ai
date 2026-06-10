@@ -26,31 +26,37 @@ assert_file() {  # <description> <path>
   if [ -s "$2" ]; then ok "$1"; else bad "$1 (missing/empty: $2)"; fi
 }
 
-echo "==> [1/5] unit tests"
+echo "==> [1/6] unit tests"
 if OUT="$($PY -m unittest discover -q tests 2>&1)"; then
   ok "unit suite passes"
 else
   bad "unit suite"; printf '%s\n' "$OUT" | tail -20 | sed 's/^/    /'
 fi
 
-echo "==> [2/5] synthetic experiment (infer-now)"
+echo "==> [2/6] synthetic experiment (infer-now)"
 OUT="$($PY experiment.py --synthetic 2>&1)"
 assert_contains "plastic beats static (infer)" "plastic beats static: True" "$OUT"
 assert_contains "reports an improvement %"      "% error removed"            "$OUT"
 assert_file     "infer learning curve PNG"      "results/learning_curve_infer.png"
 assert_file     "infer summary JSON"            "results/summary_infer.json"
 
-echo "==> [3/5] synthetic experiment (forecast-next)"
+echo "==> [3/6] synthetic experiment (forecast-next)"
 OUT="$($PY experiment.py --synthetic --mode forecast-next 2>&1)"
 assert_contains "plastic beats static (forecast)" "plastic beats static: True" "$OUT"
 assert_file     "forecast learning curve PNG"     "results/learning_curve_forecast.png"
 
-echo "==> [4/5] demo voices saved as WAV"
+echo "==> [4/6] demo voices saved as WAV"
 OUT="$($PY demo_voices.py 2>&1)"
 assert_contains "demo script reports clips" "demo voices to" "$OUT"
 assert_file     "a demo WAV exists"         "results/demo_voices/neutral.wav"
 
-echo "==> [5/5] recorded-data path on generated WAVs"
+echo "==> [5/6] scenario: Maya's week"
+OUT="$($PY scenario.py 2>&1)"
+assert_contains "scenario runs the week"      "Maya's week" "$OUT"
+assert_contains "scenario reports error removed" "% error removed" "$OUT"
+assert_file     "scenario plot PNG"           "results/scenario_maya.png"
+
+echo "==> [6/6] recorded-data path on generated WAVs"
 # Build a small labelled dataset of real WAV files, then run --data on it.
 $PY - "$TMP" <<'PY'
 import sys

@@ -40,6 +40,9 @@ python3 experiment.py --synthetic --mode forecast-next
 # Save synthetic voices as .wav so you can LISTEN to them (results/demo_voices/)
 python3 demo_voices.py
 
+# Story-driven scenario: one person ('Maya') over a week of drifting voice/mood
+python3 scenario.py
+
 # Record your own voice clips with mood/energy labels
 python3 recorder.py
 
@@ -69,5 +72,6 @@ python3 experiment.py --data clips/ --mode forecast-next  # time-series forecast
 | `recorder.py` | record + label voice clips via arecord |
 | `synth.py` | synthetic drifting-voice person (for mic-free experiments) |
 | `demo_voices.py` | save synthetic voices as playable .wav files |
+| `scenario.py` | story-driven test: one person ('Maya') over a drifting week |
 | `config.py` | shared constants and seeds |
 | `e2e_test.sh` | end-to-end test of the whole pipeline |
