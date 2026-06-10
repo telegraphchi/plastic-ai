@@ -5,11 +5,14 @@ calibration session, then her mood and voice drift over the week (a stressful
 stretch, then recovery, while her voice gradually changes -- e.g. a cold). The
 static model is frozen on the calibration day; the plastic model keeps adapting.
 """
+import glob
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import fourier  # noqa: E402
 import scenario  # noqa: E402
 
 
@@ -30,6 +33,19 @@ class TestScenario(unittest.TestCase):
         a = scenario.run()
         b = scenario.run()
         self.assertAlmostEqual(a["plastic_late"], b["plastic_late"], places=10)
+
+    def test_does_not_save_clips_by_default(self):
+        with tempfile.TemporaryDirectory() as d:
+            scenario.run()
+            self.assertEqual(glob.glob(os.path.join(d, "*.wav")), [])
+
+    def test_saves_every_clip_when_save_dir_given(self):
+        with tempfile.TemporaryDirectory() as d:
+            scenario.run(save_dir=d)
+            wavs = glob.glob(os.path.join(d, "*.wav"))
+            total = sum(s[4] for s in scenario.SCHEDULE)   # all clips incl. calibration
+            self.assertEqual(len(wavs), total)
+            self.assertGreater(len(fourier.read_wav(wavs[0])), 0)   # playable
 
 
 class TestRecoveryScenario(unittest.TestCase):

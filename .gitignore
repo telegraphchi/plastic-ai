@@ -6,6 +6,8 @@ results/*.png
 results/*.json
 # generated synthetic demo clips (regenerable)
 results/demo_voices/
+# saved scenario voice data (regenerable)
+results/scenario_clips/
 
 # Keep the directories themselves
 !clips/.gitkeep

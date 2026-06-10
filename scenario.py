@@ -55,10 +55,18 @@ RECOVERY_SCHEDULE = [
 _NOISE = 0.10   # day-to-day clips wobble a bit around the day's base mood
 
 
-def _build(seed, schedule):
+def _slug(label):
+    """A filesystem-safe version of a day label, e.g. 'Wed  deadline' -> 'Wed_deadline'."""
+    return "_".join(label.split())
+
+
+def _build(seed, schedule, save_dir=None):
     rng = np.random.default_rng(seed)
     calib_X, calib_T = [], []
     stream_X, stream_T, stream_day = [], [], []
+    if save_dir is not None:
+        os.makedirs(save_dir, exist_ok=True)
+    i = 0
     for label, base_v, base_a, drift, n, is_calib in schedule:
         for _ in range(n):
             if is_calib:
@@ -68,7 +76,10 @@ def _build(seed, schedule):
             else:
                 v = float(np.clip(base_v + rng.normal(0, _NOISE), -1, 1))
                 a = float(np.clip(base_a + rng.normal(0, _NOISE), -1, 1))
-            feats = fourier.samples_to_features(synth.synth_clip(v, a, drift, rng))
+            clip = synth.synth_clip(v, a, drift, rng)
+            if save_dir is not None:                       # save the actual voice data
+                fourier.write_wav(os.path.join(save_dir, f"{i:03d}_{_slug(label)}.wav"), clip)
+            feats = fourier.samples_to_features(clip)
             if is_calib:
                 calib_X.append(feats)
                 calib_T.append([v, a])
@@ -76,13 +87,17 @@ def _build(seed, schedule):
                 stream_X.append(feats)
                 stream_T.append([v, a])
                 stream_day.append(label)
+            i += 1
     return (np.array(calib_X), np.array(calib_T),
             np.array(stream_X), np.array(stream_T), stream_day)
 
 
-def run(seed=config.SEED, schedule=SCHEDULE):
-    """Run a scenario; return overall stats + a per-day breakdown."""
-    calib_X, calib_T, stream_X, stream_T, stream_day = _build(seed, schedule)
+def run(seed=config.SEED, schedule=SCHEDULE, save_dir=None):
+    """Run a scenario; return overall stats + a per-day breakdown.
+
+    If save_dir is given, every generated voice clip is written there as a WAV.
+    """
+    calib_X, calib_T, stream_X, stream_T, stream_day = _build(seed, schedule, save_dir)
     summary = _fit_and_replay(calib_X, calib_T, stream_X, stream_T, seed)
 
     # Aggregate per-clip errors into per-day means, preserving day order.
@@ -108,9 +123,9 @@ def run(seed=config.SEED, schedule=SCHEDULE):
     }
 
 
-def run_recovery(seed=config.SEED):
+def run_recovery(seed=config.SEED, save_dir=None):
     """Run the 'voice comes back' scenario (drift rises then falls)."""
-    return run(seed, RECOVERY_SCHEDULE)
+    return run(seed, RECOVERY_SCHEDULE, save_dir)
 
 
 def _print_story(r, headline):
@@ -131,19 +146,23 @@ def main():
                     help="drift rises then falls back to normal (re-adaptation test)")
     args = ap.parse_args()
 
+    name = "recovery" if args.recovery else "maya"
+    clips_dir = os.path.join(config.RESULTS_DIR, "scenario_clips", name)
     if args.recovery:
-        r = run_recovery()
+        r = run_recovery(save_dir=clips_dir)
         _print_story(r, "Voice comes back -- does the plastic model get stuck, or re-adapt?")
-        out_png, title = "scenario_recovery.png", "Voice recovery: plastic vs static"
+        title = "Voice recovery: plastic vs static"
     else:
-        r = run()
+        r = run(save_dir=clips_dir)
         _print_story(r, "Maya's week -- can the model keep up as her voice drifts?")
-        out_png, title = "scenario_maya.png", "Maya's week: plastic vs static"
+        title = "Maya's week: plastic vs static"
 
     png = metrics.plot_learning_curves(
         r["static_err"], r["plastic_err"],
-        os.path.join(config.RESULTS_DIR, out_png), title)
-    print(f"\n  plot -> {png}")
+        os.path.join(config.RESULTS_DIR, f"scenario_{name}.png"), title)
+    n_clips = len([f for f in os.listdir(clips_dir) if f.endswith(".wav")])
+    print(f"\n  plot   -> {png}")
+    print(f"  voices -> {clips_dir}/  ({n_clips} clips)")
 
 
 if __name__ == "__main__":
