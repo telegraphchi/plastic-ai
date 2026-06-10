@@ -11,19 +11,27 @@ import numpy as np
 
 import config
 
-_FRAME_LEN = int(round(config.SAMPLE_RATE * config.FRAME_MS / 1000.0))
-_HOP_LEN = int(round(config.SAMPLE_RATE * config.HOP_MS / 1000.0))
+# A "frame" is one short slice of audio we analyse at a time (25 ms here).
+# We slide along by "hop" (10 ms), so frames overlap -- this catches sounds
+# that fall on a boundary. Lengths are in *samples*: ms * samples-per-second.
+_FRAME_LEN = int(round(config.SAMPLE_RATE * config.FRAME_MS / 1000.0))   # e.g. 400 samples
+_HOP_LEN = int(round(config.SAMPLE_RATE * config.HOP_MS / 1000.0))       # e.g. 160 samples
 
-# Log-spaced band edges: N_BANDS bands need N_BANDS+1 edges.
+# We don't keep every single FFT frequency -- we group them into N_BANDS
+# bands. Bands are spaced on a LOG scale (like human hearing: we tell 100 vs
+# 200 Hz apart easily, but 5000 vs 5100 Hz barely). N bands need N+1 edges.
 _EDGES = np.logspace(
     np.log10(config.FMIN), np.log10(config.FMAX), config.N_BANDS + 1
 )
-# FFT bin centre frequencies for one frame.
+# The exact frequency (Hz) that each FFT output bin corresponds to.
 _FREQS = np.fft.rfftfreq(_FRAME_LEN, d=1.0 / config.SAMPLE_RATE)
-# Precompute which FFT bins fall into each band: list of boolean masks.
+# For each band, precompute a True/False mask of which FFT bins belong to it,
+# so we can sum them quickly later instead of re-checking every time.
 _BAND_MASKS = [
     (_FREQS >= _EDGES[i]) & (_FREQS < _EDGES[i + 1]) for i in range(config.N_BANDS)
 ]
+# Hann window: a bell shape that fades each frame in/out at its edges. Without
+# it, the hard cut at a frame's start/end would add fake high frequencies.
 _HANN = np.hanning(_FRAME_LEN).astype(np.float64)
 
 
@@ -36,31 +44,39 @@ def read_wav(path):
     """Read a mono 16-bit WAV into float32 samples in [-1, 1]."""
     with wave.open(path, "rb") as w:
         n = w.getnframes()
-        raw = w.readframes(n)
+        raw = w.readframes(n)           # raw bytes
         chans = w.getnchannels()
+    # WAV stores audio as whole numbers from -32768..32767. Dividing by 32768
+    # turns them into convenient decimals between -1 and 1.
     samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    if chans > 1:                      # average to mono if needed
+    if chans > 1:                      # stereo -> average the channels into mono
         samples = samples.reshape(-1, chans).mean(axis=1)
     return samples
 
 
 def _frame(samples):
     """Split samples into overlapping Hann-windowed frames -> (n_frames, frame_len)."""
-    if len(samples) < _FRAME_LEN:
+    if len(samples) < _FRAME_LEN:       # too short? pad with zeros to one frame
         samples = np.pad(samples, (0, _FRAME_LEN - len(samples)))
     n_frames = 1 + (len(samples) - _FRAME_LEN) // _HOP_LEN
+    # `idx` is a table of sample positions: row = which frame, col = position
+    # inside it. samples[idx] gathers every frame at once (fast, no Python loop).
     idx = np.arange(_FRAME_LEN)[None, :] + _HOP_LEN * np.arange(n_frames)[:, None]
-    return samples[idx] * _HANN
+    return samples[idx] * _HANN         # multiply by the bell shape (fade edges)
 
 
 def log_band_energies(samples):
     """Per-frame log energy in each frequency band -> (n_frames, n_bands)."""
     frames = _frame(np.asarray(samples, dtype=np.float64))
+    # rfft = the Fourier transform: time -> frequencies. |.|**2 = how strong
+    # each frequency is (its "power"). This is the core "which tones are here?".
     power = np.abs(np.fft.rfft(frames, axis=1)) ** 2      # (n_frames, n_freqs)
     out = np.empty((frames.shape[0], config.N_BANDS))
-    for b, mask in enumerate(_BAND_MASKS):
+    for b, mask in enumerate(_BAND_MASKS):               # sum power within each band
         out[:, b] = power[:, mask].sum(axis=1) if mask.any() else 0.0
-    return np.log(out + config.EPS)
+    # log() compresses the huge range of loudness into something the net handles
+    # well (quiet and loud sounds become comparable, like the ear's dB scale).
+    return np.log(out + config.EPS)                      # +EPS so log(0) never happens
 
 
 def samples_to_features(samples):
@@ -68,6 +84,9 @@ def samples_to_features(samples):
 
     Feature = [mean over frames per band, std over frames per band] -> 2*N_BANDS dims.
     """
+    # A clip has many frames, but the net needs ONE fixed-size vector. So per
+    # band we keep the mean (typical loudness) and std (how much it varies over
+    # the clip -- steady vs wobbly voice). That summary IS the clip's features.
     bands = log_band_energies(samples)
     return np.concatenate([bands.mean(axis=0), bands.std(axis=0)])
 

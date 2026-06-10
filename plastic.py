@@ -31,6 +31,9 @@ class PlasticModel:
         self.decay = decay
         self.clip = clip
         hidden = backbone.W2.shape[1]
+        # H = the personal "fast weights". Starts at all-zeros, meaning "I don't
+        # know you yet" -> the model behaves exactly like the frozen backbone.
+        # Every observation nudges H, so it slowly becomes YOUR personal model.
         self.H = np.zeros((config.OUTPUT_DIM, hidden))
 
     def reset(self):
@@ -38,7 +41,9 @@ class PlasticModel:
         self.H = np.zeros_like(self.H)
 
     def predict(self, x):
-        h = self.backbone.hidden(np.asarray(x, dtype=np.float64))
+        h = self.backbone.hidden(np.asarray(x, dtype=np.float64))   # frozen hidden activation
+        # guess = general knowledge (backbone) + personal correction (alpha * H @ h).
+        # When H is still zero, the personal part is zero and this equals the backbone.
         return self.backbone.W2 @ h + self.backbone.b2 + self.alpha * (self.H @ h)
 
     def predict_and_adapt(self, x, t):
@@ -47,12 +52,17 @@ class PlasticModel:
         Returns the prediction made BEFORE the Hebbian update.
         """
         x = np.asarray(x, dtype=np.float64)
-        t = np.asarray(t, dtype=np.float64)
+        t = np.asarray(t, dtype=np.float64)         # t = the true label we're about to see
         h = self.backbone.hidden(x)
-        y = self.backbone.W2 @ h + self.backbone.b2 + self.alpha * (self.H @ h)
+        y = self.backbone.W2 @ h + self.backbone.b2 + self.alpha * (self.H @ h)   # ① guess
 
-        error = t - y
-        denom = float(h @ h) + config.EPS
+        # --- the Hebbian learning step (this is what the frozen model can't do) ---
+        error = t - y                               # ② how wrong was the guess?
+        denom = float(h @ h) + config.EPS           # ③ ||h||^2: scales the step so it
+                                                    #    stays stable for loud OR quiet input
+        # ④ nudge H toward fixing the error: bigger error * stronger activation =
+        #    bigger nudge. (1 - decay) gently forgets old learning so we can track
+        #    a voice that drifts over time instead of getting stuck in the past.
         self.H = (1.0 - self.decay) * self.H + self.eta * np.outer(error, h) / denom
-        np.clip(self.H, -self.clip, self.clip, out=self.H)
-        return y
+        np.clip(self.H, -self.clip, self.clip, out=self.H)   # ⑤ safety: keep H bounded
+        return y                                    # ⑥ return the guess made BEFORE learning
