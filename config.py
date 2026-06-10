@@ -29,6 +29,14 @@ PLASTIC_ETA = 0.15           # Hebbian learning rate
 PLASTIC_DECAY = 0.02         # lambda: fast-weight decay toward zero each step
 PLASTIC_CLIP = 5.0           # clip |H| entries for stability
 
+# --- Voice activity detection (vad.py) ---
+VOICE_FMIN = 85.0            # human voice energy lives roughly in 85..3500 Hz
+VOICE_FMAX = 3500.0
+VAD_DYN_RANGE = 3.0          # a frame counts as "active" if its log-power is within
+                            # this much of the clip's loudest frame (level-robust)
+VAD_VOICE_RATIO_MIN = 0.55   # ...AND this fraction of its energy is in the voice band
+VAD_MIN_VOICE_FRAC = 0.30    # clip "has voice" if >= this fraction of frames qualify
+
 # --- Labels ---
 LABEL_MIN = 1.0              # valence/arousal recorded on a 1..5 scale
 LABEL_MAX = 5.0

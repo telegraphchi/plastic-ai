@@ -70,7 +70,8 @@ python3 experiment.py --data clips/ --mode forecast-next  # time-series forecast
 | `plastic.py` | frozen backbone + Hebbian fast-weights (the plastic model) |
 | `experiment.py` | replay clips through both models, record errors |
 | `metrics.py` | learning-curve plot + JSON summary |
-| `recorder.py` | record + label voice clips via arecord |
+| `recorder.py` | record + label voice clips via arecord (skips silent clips via VAD) |
+| `vad.py` | voice activity detection — is there speech in this clip? |
 | `synth.py` | synthetic drifting-voice person (for mic-free experiments) |
 | `demo_voices.py` | save synthetic voices as playable .wav files |
 | `scenario.py` | story-driven test: one person ('Maya') over a drifting week |

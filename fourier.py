@@ -79,13 +79,22 @@ def _frame(samples):
     return samples[idx] * _HANN         # multiply by the bell shape (fade edges)
 
 
+def frame_power(samples):
+    """Per-frame power spectrum -> (power[n_frames, n_freqs], freqs[n_freqs]).
+
+    rfft = the Fourier transform (time -> frequencies); |.|**2 = how strong each
+    frequency is. This is the shared primitive behind both the feature front door
+    and voice-activity detection (vad.py).
+    """
+    frames = _frame(np.asarray(samples, dtype=np.float64))
+    power = np.abs(np.fft.rfft(frames, axis=1)) ** 2      # (n_frames, n_freqs)
+    return power, _FREQS
+
+
 def log_band_energies(samples):
     """Per-frame log energy in each frequency band -> (n_frames, n_bands)."""
-    frames = _frame(np.asarray(samples, dtype=np.float64))
-    # rfft = the Fourier transform: time -> frequencies. |.|**2 = how strong
-    # each frequency is (its "power"). This is the core "which tones are here?".
-    power = np.abs(np.fft.rfft(frames, axis=1)) ** 2      # (n_frames, n_freqs)
-    out = np.empty((frames.shape[0], config.N_BANDS))
+    power, _ = frame_power(samples)
+    out = np.empty((power.shape[0], config.N_BANDS))
     for b, mask in enumerate(_BAND_MASKS):               # sum power within each band
         out[:, b] = power[:, mask].sum(axis=1) if mask.any() else 0.0
     # log() compresses the huge range of loudness into something the net handles

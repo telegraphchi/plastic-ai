@@ -16,6 +16,8 @@ import shutil
 import subprocess
 
 import config
+import fourier
+import vad
 
 LABEL_FIELDS = ["path", "timestamp", "valence", "arousal", "emotion"]
 CLIP_SECONDS = 3
@@ -87,6 +89,11 @@ def main():
         except (RuntimeError, subprocess.CalledProcessError) as e:
             print(f"  ! recording failed: {e}")
             break
+        # Skip the clip if no voice was detected (silence/noise) -- keeps data clean.
+        if not vad.clip_has_voice(fourier.read_wav(path)):
+            os.remove(path)
+            print("  ! no voice detected -- clip discarded, try again\n")
+            continue
         valence = _prompt_rating("valence  calm(1)->stressed(5)")
         arousal = _prompt_rating("arousal  sleepy(1)->energized(5)")
         emotion = input("  emotion word (optional): ").strip()
