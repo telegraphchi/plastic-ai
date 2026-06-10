@@ -1,13 +1,20 @@
-"""A concrete story to test the system: 'Maya's week'.
+"""Concrete stories to test the system.
 
-Maya records voice clips over 7 days. Monday is a calm calibration session used
-to train the frozen static model (and seed the plastic backbone). Over the week
-her mood follows a believable arc (a stressful midweek, then recovery) while her
-*voice itself* gradually drifts (e.g. a cold changes how she sounds). We then
-stream Tue..Sun through both models and compare them, day by day.
+Two scenarios, each a readable day-by-day narrative:
 
-Run:   python3 scenario.py        # prints the week's story + saves a plot
+  SCHEDULE          'Maya's week'  -- her voice drifts steadily away from the
+                    calibration day; tests that the plastic model keeps tracking
+                    while the frozen static model goes stale.
+
+  RECOVERY_SCHEDULE 'voice comes back' -- her voice drifts away THEN returns to
+                    normal; tests that the plastic model re-adapts (thanks to the
+                    decay term) instead of getting permanently stuck on the stale
+                    personal weights it learned at peak drift.
+
+Run:   python3 scenario.py              # Maya's week
+       python3 scenario.py --recovery   # drift rises then falls back
 """
+import argparse
 import os
 
 import numpy as np
@@ -34,14 +41,25 @@ SCHEDULE = [
     ("Sun  relaxed again",               -0.5, -0.2, 1.00, 12, False),
 ]
 
+# Drift rises to a peak then falls back to 0 (her voice returns to normal).
+RECOVERY_SCHEDULE = [
+    ("Day0  varied calibration session",  None, None, 0.00, 40, True),
+    ("Day1  voice starts to change",      -0.2,  0.2, 0.30, 12, False),
+    ("Day2  more change",                  0.3,  0.4, 0.60, 12, False),
+    ("Day3  peak voice change",            0.4,  0.5, 0.90, 12, False),
+    ("Day4  voice improving",              0.2,  0.3, 0.60, 12, False),
+    ("Day5  almost normal",               -0.1,  0.1, 0.30, 12, False),
+    ("Day6  voice fully back to normal",  -0.3,  0.0, 0.00, 12, False),
+]
+
 _NOISE = 0.10   # day-to-day clips wobble a bit around the day's base mood
 
 
-def _build(seed):
+def _build(seed, schedule):
     rng = np.random.default_rng(seed)
     calib_X, calib_T = [], []
     stream_X, stream_T, stream_day = [], [], []
-    for label, base_v, base_a, drift, n, is_calib in SCHEDULE:
+    for label, base_v, base_a, drift, n, is_calib in schedule:
         for _ in range(n):
             if is_calib:
                 # cover the whole mood range so the model learns the mapping
@@ -62,16 +80,16 @@ def _build(seed):
             np.array(stream_X), np.array(stream_T), stream_day)
 
 
-def run(seed=config.SEED):
-    """Run Maya's week; return overall stats + a per-day breakdown."""
-    calib_X, calib_T, stream_X, stream_T, stream_day = _build(seed)
+def run(seed=config.SEED, schedule=SCHEDULE):
+    """Run a scenario; return overall stats + a per-day breakdown."""
+    calib_X, calib_T, stream_X, stream_T, stream_day = _build(seed, schedule)
     summary = _fit_and_replay(calib_X, calib_T, stream_X, stream_T, seed)
 
     # Aggregate per-clip errors into per-day means, preserving day order.
     static_err = np.asarray(summary["static_err"])
     plastic_err = np.asarray(summary["plastic_err"])
     days = []
-    for label in [s[0] for s in SCHEDULE if not s[5]]:
+    for label in [s[0] for s in schedule if not s[5]]:
         idx = [i for i, d in enumerate(stream_day) if d == label]
         days.append({
             "label": label,
@@ -90,22 +108,41 @@ def run(seed=config.SEED):
     }
 
 
-def main():
-    r = run()
-    print("Maya's week -- can the model keep up as her voice drifts?\n")
+def run_recovery(seed=config.SEED):
+    """Run the 'voice comes back' scenario (drift rises then falls)."""
+    return run(seed, RECOVERY_SCHEDULE)
+
+
+def _print_story(r, headline):
+    print(headline + "\n")
     print(f"  {'day':32s}{'static MSE':>12s}{'plastic MSE':>13s}   winner")
     print("  " + "-" * 66)
     for d in r["days"]:
         winner = "plastic" if d["plastic_mse"] < d["static_mse"] else "static"
         print(f"  {d['label']:32s}{d['static_mse']:>12.3f}{d['plastic_mse']:>13.3f}   {winner}")
     print("  " + "-" * 66)
-    print(f"  late-week mean: static {r['static_late']:.3f}  vs  plastic {r['plastic_late']:.3f}"
+    print(f"  late mean: static {r['static_late']:.3f}  vs  plastic {r['plastic_late']:.3f}"
           f"   ({r['improvement'] * 100:.0f}% error removed)")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="story-driven scenario test")
+    ap.add_argument("--recovery", action="store_true",
+                    help="drift rises then falls back to normal (re-adaptation test)")
+    args = ap.parse_args()
+
+    if args.recovery:
+        r = run_recovery()
+        _print_story(r, "Voice comes back -- does the plastic model get stuck, or re-adapt?")
+        out_png, title = "scenario_recovery.png", "Voice recovery: plastic vs static"
+    else:
+        r = run()
+        _print_story(r, "Maya's week -- can the model keep up as her voice drifts?")
+        out_png, title = "scenario_maya.png", "Maya's week: plastic vs static"
 
     png = metrics.plot_learning_curves(
         r["static_err"], r["plastic_err"],
-        os.path.join(config.RESULTS_DIR, "scenario_maya.png"),
-        "Maya's week: plastic vs static")
+        os.path.join(config.RESULTS_DIR, out_png), title)
     print(f"\n  plot -> {png}")
 
 

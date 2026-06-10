@@ -50,11 +50,14 @@ OUT="$($PY demo_voices.py 2>&1)"
 assert_contains "demo script reports clips" "demo voices to" "$OUT"
 assert_file     "a demo WAV exists"         "results/demo_voices/neutral.wav"
 
-echo "==> [5/6] scenario: Maya's week"
+echo "==> [5/6] scenarios: Maya's week + voice recovery"
 OUT="$($PY scenario.py 2>&1)"
 assert_contains "scenario runs the week"      "Maya's week" "$OUT"
 assert_contains "scenario reports error removed" "% error removed" "$OUT"
 assert_file     "scenario plot PNG"           "results/scenario_maya.png"
+OUT="$($PY scenario.py --recovery 2>&1)"
+assert_contains "recovery scenario runs"      "Voice comes back" "$OUT"
+assert_file     "recovery plot PNG"           "results/scenario_recovery.png"
 
 echo "==> [6/6] recorded-data path on generated WAVs"
 # Build a small labelled dataset of real WAV files, then run --data on it.

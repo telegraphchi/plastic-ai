@@ -42,6 +42,7 @@ python3 demo_voices.py
 
 # Story-driven scenario: one person ('Maya') over a week of drifting voice/mood
 python3 scenario.py
+python3 scenario.py --recovery   # voice drifts away then returns (re-adaptation)
 
 # Record your own voice clips with mood/energy labels
 python3 recorder.py

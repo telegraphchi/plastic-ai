@@ -32,5 +32,23 @@ class TestScenario(unittest.TestCase):
         self.assertAlmostEqual(a["plastic_late"], b["plastic_late"], places=10)
 
 
+class TestRecoveryScenario(unittest.TestCase):
+    """Drift rises then falls back to normal -- does plastic get stuck?"""
+
+    def test_plastic_readapts_when_voice_returns_to_normal(self):
+        r = scenario.run_recovery()
+        days = r["days"]
+        peak = max(days, key=lambda d: d["plastic_mse"])   # hardest (max-drift) day
+        final = days[-1]                                   # voice fully back to normal
+        # After the voice returns, the plastic model's error drops well below its
+        # worst day -- it re-adapted instead of staying stuck on stale weights.
+        self.assertLess(final["plastic_mse"], peak["plastic_mse"])
+        self.assertLess(final["plastic_mse"], 0.3)         # genuinely accurate again
+
+    def test_reproducible(self):
+        self.assertAlmostEqual(scenario.run_recovery()["plastic_late"],
+                               scenario.run_recovery()["plastic_late"], places=10)
+
+
 if __name__ == "__main__":
     unittest.main()
