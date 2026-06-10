@@ -21,6 +21,9 @@ voice -> Fourier (STFT) -> spectral features -> [frozen backbone + Hebbian fast-
 
 - Python 3.12, `numpy`, `matplotlib` (already common; no GPU).
 - `arecord` (ALSA) for live recording on Linux.
+- *(optional)* `soundfile` to read compressed audio like `.ogg`/`.flac`:
+  `pip install --user soundfile`. WAV works without it. (WAV is lossless and
+  preferred for analysis; compressed formats are decoded + resampled to 16 kHz.)
 
 ## Quick start
 

@@ -1,5 +1,9 @@
 # Recorded audio and generated results are not version-controlled
 clips/*.wav
+clips/*.ogg
+clips/*.flac
+clips/*.mp3
+clips/*.m4a
 # personal mood labels — keep private
 clips/labels.csv
 results/*.png
