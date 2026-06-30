@@ -77,6 +77,14 @@ def _post_restart_errors(model, Z, T):
     return np.array(errs)
 
 
+def _smooth(s, w=6):
+    """Running mean so the trend (not per-clip noise) is what we see/plot."""
+    s = np.asarray(s, float)
+    if len(s) < w:
+        return s
+    return np.convolve(s, np.ones(w) / w, mode="same")
+
+
 def _ascii_overlay(cold, warm, width=58, height=12):
     """Top = high error (bad), bottom = low (good).
        o = COLD (not saved)   * = WARM (reloaded)   # = both in one cell."""
@@ -109,6 +117,35 @@ def _ascii_overlay(cold, warm, width=58, height=12):
     out.append("      +" + "-" * width)
     out.append("       ^restart        clips after restart  ->")
     return "\n".join(out)
+
+
+def _plot(cold_curve, warm_curve, out_png, pct, n_seeds):
+    """Save a PNG of the two post-restart error curves (matplotlib, headless)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    os.makedirs(os.path.dirname(out_png) or ".", exist_ok=True)
+    cold, warm = _smooth(cold_curve), _smooth(warm_curve)
+    x = np.arange(len(cold))
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    ax.axvline(0, color="#888", ls="--", lw=1)
+    ax.annotate("app restarts here", xy=(0, ax.get_ylim()[1]), xytext=(2, max(cold) * 0.92),
+                color="#555", fontsize=9)
+    ax.plot(x, cold, label="NOT saved  (H reset → relearn)", color="#d1495b", lw=2)
+    ax.plot(x, warm, label="SAVED  (reloaded H → keeps tracking)", color="#2e86ab", lw=2)
+    ax.fill_between(x, warm, cold, where=(cold >= warm), color="#d1495b", alpha=0.12)
+    ax.set_xlabel("clips observed after the restart")
+    ax.set_ylabel("MSE (lower = better)")
+    ax.set_title(f"What serializing buys you: ~{pct:.0f}% of cold-start error removed "
+                 f"(avg of {n_seeds} seeds)")
+    ax.legend()
+    ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=120)
+    plt.close(fig)
+    return out_png
 
 
 def _one_run(seed):
@@ -145,8 +182,12 @@ def main():
     print(f"  mean error over the {WINDOW} clips right after the restart:")
     print(f"      NOT saved (cold): {c:.4f}   <- snapped back toward the stale backbone")
     print(f"      SAVED     (warm): {w:.4f}   <- kept everything it learned about you")
-    print(f"  ->  serialization removes {(c - w) / c * 100:.0f}% of the cold-start error.\n")
+    pct = (c - w) / c * 100
+    print(f"  ->  serialization removes {pct:.0f}% of the cold-start error.\n")
     print(f"  robustness: SAVED beats NOT-saved on {wins}/{len(seeds)} seeds (not luck).")
+    png = _plot(cold_curve, warm_curve,
+                os.path.join(config.RESULTS_DIR, "persist_demo.png"), pct, len(seeds))
+    print(f"  graph -> {png}")
     print("=" * 70)
 
 
