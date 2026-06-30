@@ -6,6 +6,9 @@ clips/*.mp3
 clips/*.m4a
 # personal mood labels — keep private
 clips/labels.csv
+# saved person models (derived from personal voice data) — keep private
+clips/*.npz
+results/*.npz
 results/*.png
 results/*.json
 # downloaded sample audio (regenerable, not ours to commit)

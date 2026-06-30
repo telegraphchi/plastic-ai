@@ -72,6 +72,8 @@ def _fit_and_replay(X_calib, T_calib, X_stream, T_stream, seed, mode="infer-now"
     summary["mode"] = mode
     summary["static_err"] = static_err
     summary["plastic_err"] = plastic_err
+    summary["_model"] = plastic_model               # the adapted model (for --save-model)
+    summary["_standardizer"] = (mu, sd)
     return summary
 
 
@@ -125,6 +127,28 @@ def run_from_data(data_dir=config.CLIPS_DIR, seed=config.SEED, calib_frac=0.4,
     return _fit_and_replay(X[:cut], T[:cut], X[cut:], T[cut:], seed, mode)
 
 
+def run_continue(data_dir, model_path, mode="infer-now"):
+    """Load a previously-saved person model and KEEP adapting on new clips -- no
+    retraining. The loaded frozen backbone is the 'static' comparator; the loaded
+    plastic model resumes from its saved H. Requires a model saved with a standardizer."""
+    from plastic import PlasticModel
+    X, T = _load_recorded(data_dir)
+    model = PlasticModel.load(model_path)
+    if model.standardizer is None:
+        raise ValueError("loaded model has no standardizer; re-save with standardizer=(mu, sd)")
+    mu, sd = model.standardizer
+    X, T = _apply_mode(X, T, mode)
+    Xs = (X - mu) / sd
+    static_err, plastic_err = _replay(model.backbone, model, Xs, T)   # backbone = frozen comparator
+    summary = metrics.summarize(static_err, plastic_err)
+    summary["mode"] = mode
+    summary["static_err"] = static_err
+    summary["plastic_err"] = plastic_err
+    summary["_model"] = model
+    summary["_standardizer"] = (mu, sd)
+    return summary
+
+
 def main():
     ap = argparse.ArgumentParser(description="static vs plastic voice-psychology experiment")
     ap.add_argument("--synthetic", action="store_true", help="use synthetic voice-like data")
@@ -134,20 +158,34 @@ def main():
     ap.add_argument("--mode", choices=["infer-now", "forecast-next"],
                     default="infer-now",
                     help="infer-now: predict current mood; forecast-next: predict next clip's mood")
+    ap.add_argument("--save-model", metavar="NPZ",
+                    help="save the adapted person model (+standardizer) to this .npz")
+    ap.add_argument("--load-model", metavar="NPZ",
+                    help="load a saved person model and keep adapting on --data clips (no retraining)")
     args = ap.parse_args()
 
     label = "infer" if args.mode == "infer-now" else "forecast"
-    if args.data:
+    if args.load_model:
+        if not args.data:
+            ap.error("--load-model requires --data (the new clips to continue on)")
+        result = run_continue(args.data, args.load_model, mode=args.mode)
+        title = f"Voice psychology: continued from saved model ({label})"
+    elif args.data:
         result = run_from_data(args.data, seed=args.seed, mode=args.mode)
         title = f"Voice psychology: plastic vs static (recorded, {label})"
     else:
         result = run_synthetic(seed=args.seed, mode=args.mode)
         title = f"Voice psychology: plastic vs static (synthetic, drifting, {label})"
 
+    if args.save_model:
+        p = result["_model"].save(args.save_model, standardizer=result["_standardizer"])
+        print(f"saved person model -> {p}")
+
     png = metrics.plot_learning_curves(
         result["static_err"], result["plastic_err"],
         os.path.join(args.out, f"learning_curve_{label}.png"), title)
-    summary = {k: v for k, v in result.items() if k not in ("static_err", "plastic_err")}
+    summary = {k: v for k, v in result.items()
+               if not k.startswith("_") and k not in ("static_err", "plastic_err")}
     metrics.write_summary(summary, os.path.join(args.out, f"summary_{label}.json"))
 
     print(f"mode: {args.mode}")

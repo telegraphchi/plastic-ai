@@ -53,6 +53,10 @@ python3 recorder.py
 # Run the experiment on your recorded clips -> results/learning_curve_infer.png
 python3 experiment.py --data clips/                       # infer-now (default)
 python3 experiment.py --data clips/ --mode forecast-next  # time-series forecast
+
+# Persistent personalization: save your adapted model, then continue next session
+python3 experiment.py --data clips/ --save-model clips/me.npz    # save backbone + your H + standardizer
+python3 experiment.py --data clips_newer/ --load-model clips/me.npz  # resume adapting (no retraining)
 ```
 
 > Note: this machine has `python3` (not `python`).
