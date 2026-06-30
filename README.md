@@ -67,6 +67,10 @@ python3 demo_persist.py --mode forecast-next     # same ~79% benefit for forecas
 # "Many small teams": one shared trunk, two abilities (mood + stress), each with its
 # own fast memory -- shows independent personalization + localization
 python3 demo_brain.py
+
+# Memory of order: a frozen recurrent reservoir recalls earlier clips (a snapshot can't);
+# memory fades with distance, and a bigger reservoir remembers more
+python3 demo_temporal.py
 ```
 
 > Note: this machine has `python3` (not `python`).
@@ -86,6 +90,7 @@ python3 demo_brain.py
 | `baseline.py` | numpy MLP, trained then frozen (the static model) |
 | `plastic.py` | frozen backbone + Hebbian fast-weights (the plastic model) |
 | `brain.py` | one shared trunk + several localized ability heads, each with its own fast memory H |
+| `temporal.py` | frozen recurrent reservoir (Echo State Net) = memory of order; + plastic readout |
 | `experiment.py` | replay clips through both models, record errors |
 | `metrics.py` | learning-curve plot + JSON summary |
 | `recorder.py` | record + label voice clips via arecord (skips silent clips via VAD) |
@@ -94,6 +99,7 @@ python3 demo_brain.py
 | `demo_voices.py` | save synthetic voices as playable .wav files |
 | `demo_persist.py` | demo: how serializing (save/load H) preserves personalization across a restart |
 | `demo_brain.py` | demo: shared trunk + two abilities (mood, stress) — independent personalization + localization |
+| `demo_temporal.py` | demo: reservoir memory of order — recall earlier clips, memory fades with distance, size helps |
 | `scenario.py` | story-driven test: one person ('Maya') over a drifting week |
 | `config.py` | shared constants and seeds |
 | `e2e_test.sh` | end-to-end test of the whole pipeline |
