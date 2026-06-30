@@ -59,6 +59,9 @@ python3 experiment.py --data clips/ --mode forecast-next  # time-series forecast
 # Persistent personalization: save your adapted model, then continue next session
 python3 experiment.py --data clips/ --save-model clips/me.npz    # save backbone + your H + standardizer
 python3 experiment.py --data clips_newer/ --load-model clips/me.npz  # resume adapting (no retraining)
+
+# Show what saving actually buys: error right after an app "restart", saved vs not
+python3 demo_persist.py
 ```
 
 > Note: this machine has `python3` (not `python`).
@@ -83,6 +86,7 @@ python3 experiment.py --data clips_newer/ --load-model clips/me.npz  # resume ad
 | `vad.py` | voice activity detection — is there speech in this clip? |
 | `synth.py` | synthetic drifting-voice person (for mic-free experiments) |
 | `demo_voices.py` | save synthetic voices as playable .wav files |
+| `demo_persist.py` | demo: how serializing (save/load H) preserves personalization across a restart |
 | `scenario.py` | story-driven test: one person ('Maya') over a drifting week |
 | `config.py` | shared constants and seeds |
 | `e2e_test.sh` | end-to-end test of the whole pipeline |
