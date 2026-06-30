@@ -63,6 +63,10 @@ python3 experiment.py --data clips_newer/ --load-model clips/me.npz  # resume ad
 # Show what saving actually buys: error right after an app "restart", saved vs not
 python3 demo_persist.py                          # infer-now (default)
 python3 demo_persist.py --mode forecast-next     # same ~79% benefit for forecasting
+
+# "Many small teams": one shared trunk, two abilities (mood + stress), each with its
+# own fast memory -- shows independent personalization + localization
+python3 demo_brain.py
 ```
 
 > Note: this machine has `python3` (not `python`).
@@ -81,6 +85,7 @@ python3 demo_persist.py --mode forecast-next     # same ~79% benefit for forecas
 | `fourier.py` | audio -> STFT -> log-band spectral feature vector |
 | `baseline.py` | numpy MLP, trained then frozen (the static model) |
 | `plastic.py` | frozen backbone + Hebbian fast-weights (the plastic model) |
+| `brain.py` | one shared trunk + several localized ability heads, each with its own fast memory H |
 | `experiment.py` | replay clips through both models, record errors |
 | `metrics.py` | learning-curve plot + JSON summary |
 | `recorder.py` | record + label voice clips via arecord (skips silent clips via VAD) |
@@ -88,6 +93,7 @@ python3 demo_persist.py --mode forecast-next     # same ~79% benefit for forecas
 | `synth.py` | synthetic drifting-voice person (for mic-free experiments) |
 | `demo_voices.py` | save synthetic voices as playable .wav files |
 | `demo_persist.py` | demo: how serializing (save/load H) preserves personalization across a restart |
+| `demo_brain.py` | demo: shared trunk + two abilities (mood, stress) — independent personalization + localization |
 | `scenario.py` | story-driven test: one person ('Maya') over a drifting week |
 | `config.py` | shared constants and seeds |
 | `e2e_test.sh` | end-to-end test of the whole pipeline |
