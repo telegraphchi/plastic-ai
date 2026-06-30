@@ -108,3 +108,4 @@ python3 demo_continual.py
 | `scenario.py` | story-driven test: one person ('Maya') over a drifting week |
 | `config.py` | shared constants and seeds |
 | `e2e_test.sh` | end-to-end test of the whole pipeline |
+| `pou/` | Phase-1 simulation of the collaborative shared-creature game (see docs/superpowers/specs/2026-06-30-plasticnet-pou-design.md) |
