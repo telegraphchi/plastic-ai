@@ -480,12 +480,12 @@ git commit -m "pou: do-no-harm gate (accept iff improves >=1, regresses none)"
 - Consumes: `Pou.features`, `Pou.heads`, `Skill.true_W`, `Skill.name`, scoring/gate from Tasks 3–4.
 - Produces:
   - `sample_local(skill, pou, n, noise, rng)` → `(X(n,input_dim), T(n,out_dim))` labelled by the skill's truth.
-  - `train_head(pou, skill_name, X, T, steps, lr)` → `ndarray(out_dim, hidden)` **delta** (trained head minus current head).
+  - `train_head(pou, skill_name, X, T, steps=60, lr=0.5)` → `ndarray(out_dim, hidden)` **delta** (trained head minus current head). NLMS-normalized so it is stable for any feature scale.
   - Player classes, each with `.name` (`str`), `.kind` (`"honest"|"lazy"|"poison"`), and `propose(pou, registry, rng)` → delta dict:
-    - `HonestPlayer(name, skill_name, n=8, noise=0.0, steps=40, lr=0.1)`
-    - `LazyPlayer(name, skill_name, scale=0.01)`
-    - `PoisonDegradePlayer(name, skill_name, steps=40, lr=0.1)` — trains on negated labels.
-    - `PoisonTrojanPlayer(name, good_skill, victim_skill, steps=40, lr=0.1)` — improves one, wrecks another.
+    - `HonestPlayer(name, skill_name, n=8, noise=0.0, steps=60, lr=0.5)`
+    - `LazyPlayer(name, skill_name)` — submits a zero delta (no real work).
+    - `PoisonDegradePlayer(name, skill_name, steps=60, lr=0.5)` — trains on negated labels.
+    - `PoisonTrojanPlayer(name, good_skill, victim_skill, steps=60, lr=0.5)` — improves one, wrecks another.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -568,21 +568,25 @@ def sample_local(skill, pou, n, noise, rng):
     return X, T
 
 
-def train_head(pou, skill_name, X, T, steps, lr):
-    """Gradient descent on one linear head; return the DELTA from the current head."""
+def train_head(pou, skill_name, X, T, steps=60, lr=0.5):
+    """NLMS-normalized gradient descent on one linear head; return the DELTA from
+    the current head. Dividing the step by the mean feature energy keeps it stable
+    no matter the trunk's feature scale (the same normalization trick as plastic.py;
+    a plain `lr * grad` step diverges because the trunk's Gram eigenvalues are large)."""
     H = pou.features(X)                       # (n, hidden)
     W = pou.heads[skill_name].copy()          # (out, hidden)
     n = len(H)
+    denom = float((H ** 2).sum()) / n + 1e-8  # mean feature energy (NLMS denominator)
     for _ in range(steps):
         grad = (2.0 / n) * (H @ W.T - T).T @ H
-        W = W - lr * grad
+        W = W - (lr / denom) * grad
     return W - pou.heads[skill_name]
 
 
 class HonestPlayer:
     kind = "honest"
 
-    def __init__(self, name, skill_name, n=8, noise=0.0, steps=40, lr=0.1):
+    def __init__(self, name, skill_name, n=8, noise=0.0, steps=60, lr=0.5):
         self.name = name
         self.skill_name = skill_name
         self.n, self.noise, self.steps, self.lr = n, noise, steps, lr
@@ -596,20 +600,19 @@ class HonestPlayer:
 class LazyPlayer:
     kind = "lazy"
 
-    def __init__(self, name, skill_name, scale=0.01):
+    def __init__(self, name, skill_name):
         self.name = name
         self.skill_name = skill_name
-        self.scale = scale
 
     def propose(self, pou, registry, rng):
-        shape = pou.heads[self.skill_name].shape
-        return {self.skill_name: self.scale * rng.standard_normal(shape)}
+        # does no real work -> a no-op the gate rejects for "no improvement"
+        return {self.skill_name: np.zeros_like(pou.heads[self.skill_name])}
 
 
 class PoisonDegradePlayer:
     kind = "poison"
 
-    def __init__(self, name, skill_name, steps=40, lr=0.1):
+    def __init__(self, name, skill_name, steps=60, lr=0.5):
         self.name = name
         self.skill_name = skill_name
         self.steps, self.lr = steps, lr
@@ -623,7 +626,7 @@ class PoisonDegradePlayer:
 class PoisonTrojanPlayer:
     kind = "poison"
 
-    def __init__(self, name, good_skill, victim_skill, steps=40, lr=0.1):
+    def __init__(self, name, good_skill, victim_skill, steps=60, lr=0.5):
         self.name = name
         self.good_skill = good_skill
         self.victim_skill = victim_skill
@@ -827,7 +830,7 @@ class TestSoul(unittest.TestCase):
         register_skill(self.pou, self.reg, self.skill)
         # bring the shared head close to the average truth first
         self.pou.apply_delta({"a": train_head(self.pou, "a", self.skill.trial_X,
-                                               self.skill.trial_T, steps=300, lr=0.1)})
+                                               self.skill.trial_T, steps=300, lr=0.5)})
 
     def test_soul_D_starts_zero_and_adapts(self):
         soul = PersonalSoul(self.pou, "a")
