@@ -21,6 +21,7 @@ robustness line printed at the end.)
 
     python3 demo_persist.py
 """
+import argparse
 import os
 import tempfile
 
@@ -55,10 +56,21 @@ def _build(seed):
     backbone.train((Xc - mu) / sd, Tc)
     backbone.freeze()
 
-    Vs, As, Ds = synth.mood_trajectory(220, rng, drift_start=0.0, drift_end=0.7)
+    Vs, As, Ds = synth.mood_trajectory(221, rng, drift_start=0.0, drift_end=0.7)
     Xs = _features(Vs, As, Ds, rng)
     Ts = np.stack([Vs, As], axis=1)
     return backbone, mu, sd, (Xs - mu) / sd, Ts
+
+
+def _pair(Z, T, mode):
+    """Pair features with targets per prediction mode (mirrors experiment.py).
+    infer-now     : predict THIS clip's mood from THIS clip   -> (Z, T)
+    forecast-next : predict the NEXT clip's mood from THIS clip -> (Z[:-1], T[1:])"""
+    if mode == "infer-now":
+        return Z, T
+    if mode == "forecast-next":
+        return Z[:-1], T[1:]
+    raise ValueError(f"unknown mode: {mode!r}")
 
 
 def _adapt_to_restart(backbone, Z, T):
@@ -119,7 +131,7 @@ def _ascii_overlay(cold, warm, width=58, height=12):
     return "\n".join(out)
 
 
-def _plot(cold_curve, warm_curve, out_png, pct, n_seeds):
+def _plot(cold_curve, warm_curve, out_png, pct, n_seeds, mode):
     """Save a PNG of the two post-restart error curves (matplotlib, headless)."""
     import matplotlib
     matplotlib.use("Agg")
@@ -138,7 +150,7 @@ def _plot(cold_curve, warm_curve, out_png, pct, n_seeds):
     ax.fill_between(x, warm, cold, where=(cold >= warm), color="#d1495b", alpha=0.12)
     ax.set_xlabel("clips observed after the restart")
     ax.set_ylabel("MSE (lower = better)")
-    ax.set_title(f"What serializing buys you: ~{pct:.0f}% of cold-start error removed "
+    ax.set_title(f"Serializing [{mode}]: ~{pct:.0f}% of cold-start error removed "
                  f"(avg of {n_seeds} seeds)")
     ax.legend()
     ax.grid(alpha=0.3)
@@ -148,10 +160,11 @@ def _plot(cold_curve, warm_curve, out_png, pct, n_seeds):
     return out_png
 
 
-def _one_run(seed):
+def _one_run(seed, mode):
     """Adapt to the restart, save, then resume two ways. Return per-clip error
     curves (cold, warm) over the window after the restart, plus the file size."""
     backbone, mu, sd, Z, T = _build(seed)
+    Z, T = _pair(Z, T, mode)                  # infer-now vs forecast-next pairing
     adapted = _adapt_to_restart(backbone, Z, T)
     with tempfile.TemporaryDirectory() as d:
         path = adapted.save(os.path.join(d, "person.npz"), standardizer=(mu, sd))
@@ -162,10 +175,17 @@ def _one_run(seed):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="show what serializing the plastic model buys")
+    ap.add_argument("--mode", choices=["infer-now", "forecast-next"], default="infer-now",
+                    help="infer-now: predict current mood; forecast-next: predict next clip's mood")
+    args = ap.parse_args()
+    mode = args.mode
+    label = "infer" if mode == "infer-now" else "forecast"
+
     # Per-clip MSE is noisy, so average the curves over many seeds: this is both
     # the typical behaviour AND a clean signal (and it shows it isn't seed luck).
     seeds = list(range(1230, 1244))
-    runs = [_one_run(s) for s in seeds]
+    runs = [_one_run(s, mode) for s in seeds]
     size_kb = runs[0][2]
     cold_curve = np.mean([c for c, _, _ in runs], axis=0)
     warm_curve = np.mean([w for _, w, _ in runs], axis=0)
@@ -173,7 +193,7 @@ def main():
     wins = sum(1 for cs, ws, _ in runs if ws.mean() < cs.mean())
 
     print("=" * 70)
-    print("  Does serializing the plastic model help?  (restart: saved vs not)")
+    print(f"  Does serializing the plastic model help?  (restart: saved vs not)  [{mode}]")
     print("=" * 70)
     print(f"  saved file: {size_kb:.1f} KB  =  backbone + your learned H + standardizer")
     print(f"  curves averaged over {len(seeds)} independent people/seeds\n")
@@ -186,7 +206,8 @@ def main():
     print(f"  ->  serialization removes {pct:.0f}% of the cold-start error.\n")
     print(f"  robustness: SAVED beats NOT-saved on {wins}/{len(seeds)} seeds (not luck).")
     png = _plot(cold_curve, warm_curve,
-                os.path.join(config.RESULTS_DIR, "persist_demo.png"), pct, len(seeds))
+                os.path.join(config.RESULTS_DIR, f"persist_demo_{label}.png"),
+                pct, len(seeds), mode)
     print(f"  graph -> {png}")
     print("=" * 70)
 

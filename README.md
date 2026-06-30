@@ -61,7 +61,8 @@ python3 experiment.py --data clips/ --save-model clips/me.npz    # save backbone
 python3 experiment.py --data clips_newer/ --load-model clips/me.npz  # resume adapting (no retraining)
 
 # Show what saving actually buys: error right after an app "restart", saved vs not
-python3 demo_persist.py
+python3 demo_persist.py                          # infer-now (default)
+python3 demo_persist.py --mode forecast-next     # same ~79% benefit for forecasting
 ```
 
 > Note: this machine has `python3` (not `python`).
