@@ -1,5 +1,7 @@
 # Plastic Voice-Psychology PoC
 
+> 🇮🇷 نسخهٔ فارسی: [README.fa.md](README.fa.md)
+
 A research proof-of-concept: a small neural network with **plasticity** (Hebbian fast-weights
 that keep updating *during use*) that **continually personalizes to one person's voice** to
 infer their psychological state (mood = valence, energy = arousal).
