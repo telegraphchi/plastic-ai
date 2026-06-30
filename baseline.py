@@ -9,6 +9,12 @@ import numpy as np
 
 import config
 
+SAVE_VERSION = 1
+
+
+def _ensure_npz(path):
+    return path if path.endswith(".npz") else path + ".npz"
+
 
 def _as_batch(X):
     """Return (X_2d, was_1d) so we can accept a single vector or a batch."""
@@ -87,3 +93,20 @@ class StaticModel:
 
     def is_frozen(self):
         return self._frozen
+
+    # --- serialization ---
+    def save(self, path):
+        """Save the backbone weights to a compact .npz (safe to reload untrusted)."""
+        path = _ensure_npz(path)
+        np.savez_compressed(path, kind="static", version=SAVE_VERSION,
+                            W1=self.W1, b1=self.b1, W2=self.W2, b2=self.b2,
+                            frozen=self._frozen)
+        return path
+
+    @classmethod
+    def load(cls, path):
+        d = np.load(_ensure_npz(path), allow_pickle=False)
+        m = cls.__new__(cls)             # bypass __init__ so we don't re-randomize
+        m.W1, m.b1, m.W2, m.b2 = d["W1"], d["b1"], d["W2"], d["b2"]
+        m._frozen = bool(d["frozen"])
+        return m
