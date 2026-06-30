@@ -87,6 +87,51 @@ def _augment(states):
     return np.hstack([S, np.ones((len(S), 1))])
 
 
+class OnlineReadout:
+    """Continual (streaming) readout trained by Recursive Least Squares (RLS).
+
+    fit_readout() is BATCH: it needs every sample at once and solves a single
+    least-squares problem. OnlineReadout learns the SAME mapping one sample at a
+    time -- predict, see the truth, update -- never storing the history. Each
+    update is the exact least-squares solution so far, so it converges to what
+    batch ridge would give.
+
+        update(state, target):
+            k  = P s / (lam + sᵀ P s)        # how much to trust this sample
+            W += (target - W s) ⊗ k          # nudge the readout toward the truth
+            P  = (P - k (P s)ᵀ) / lam        # shrink the running covariance
+
+    `lam` is a forgetting factor in (0, 1]. lam = 1 remembers all of history (good
+    for a fixed world). lam < 1 down-weights old samples, so the readout keeps
+    TRACKING when the person/relationship drifts -- continual learning that never
+    freezes. Cost per step is O((n+1)^2), trivial on an ordinary device.
+    """
+
+    def __init__(self, n_features, n_outputs, lam=1.0, delta=1e-2):
+        self.lam = lam
+        self.W = np.zeros((n_outputs, n_features + 1))     # +1 column = bias
+        self.P = np.eye(n_features + 1) / delta            # running inverse-covariance
+
+    @staticmethod
+    def _aug(s):
+        return np.append(np.asarray(s, dtype=np.float64), 1.0)
+
+    def predict(self, s):
+        return self.W @ self._aug(s)
+
+    def update(self, s, target):
+        """Predict from state s, then learn from the true target. Returns the
+        prediction made BEFORE the update."""
+        s = self._aug(s)
+        target = np.atleast_1d(np.asarray(target, dtype=np.float64))
+        pred = self.W @ s
+        Ps = self.P @ s
+        k = Ps / (self.lam + float(s @ Ps))                # RLS gain
+        self.W = self.W + np.outer(target - pred, k)
+        self.P = (self.P - np.outer(k, Ps)) / self.lam
+        return pred
+
+
 class TemporalPlasticModel:
     """Reservoir (frozen memory of order) + a plastic readout (online Hebbian).
     Stream clips through `observe`; the reservoir carries the history, the readout

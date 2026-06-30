@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config  # noqa: E402
 from baseline import StaticModel  # noqa: E402
 from plastic import PlasticModel  # noqa: E402
-from temporal import (Reservoir, TemporalPlasticModel,  # noqa: E402
+from temporal import (Reservoir, TemporalPlasticModel, OnlineReadout,  # noqa: E402
                       fit_readout, apply_readout)
 
 
@@ -97,6 +97,54 @@ class TestTemporalPlastic(unittest.TestCase):
         s1 = m.reservoir.step(x).copy()
         s2 = m.reservoir.step(x).copy()    # same input, but history differs
         self.assertFalse(np.allclose(s1, s2), "state must depend on history, not just x")
+
+
+class TestOnlineReadout(unittest.TestCase):
+    """Continual (streaming) training of the readout, one sample at a time."""
+
+    def test_recovers_linear_map_online(self):
+        rng = np.random.default_rng(0)
+        n = 6
+        W_true = rng.standard_normal((2, n))
+        ro = OnlineReadout(n_features=n, n_outputs=2, lam=1.0, delta=1e-2)
+        for _ in range(400):
+            s = rng.standard_normal(n)
+            ro.update(s, W_true @ s)            # learn from each sample as it arrives
+        s = rng.standard_normal(n)
+        self.assertTrue(np.allclose(ro.predict(s), W_true @ s, atol=1e-3))
+
+    def test_online_error_decreases(self):
+        rng = np.random.default_rng(1)
+        n = 5
+        W_true = rng.standard_normal((1, n))
+        ro = OnlineReadout(n_features=n, n_outputs=1)
+        errs = []
+        for _ in range(300):
+            s = rng.standard_normal(n)
+            pred = ro.update(s, W_true @ s)     # prediction BEFORE the update
+            errs.append(float(np.mean((pred - W_true @ s) ** 2)))
+        self.assertLess(np.mean(errs[-50:]), np.mean(errs[:50]))
+
+    def test_forgetting_factor_tracks_a_changed_rule(self):
+        rng = np.random.default_rng(2)
+        n = 5
+        Wa, Wb = rng.standard_normal((1, n)), rng.standard_normal((1, n))
+        track = OnlineReadout(n, 1, lam=0.95)   # forgets -> keeps adapting
+        infinite = OnlineReadout(n, 1, lam=1.0)  # remembers everything -> gets sluggish
+        for _ in range(300):                     # phase 1: rule Wa
+            s = rng.standard_normal(n)
+            track.update(s, Wa @ s)
+            infinite.update(s, Wa @ s)
+        et, ef = [], []
+        for _ in range(300):                     # phase 2: rule switches to Wb
+            s = rng.standard_normal(n)
+            y = Wb @ s
+            et.append(float(np.mean((track.predict(s) - y) ** 2)))
+            ef.append(float(np.mean((infinite.predict(s) - y) ** 2)))
+            track.update(s, y)
+            infinite.update(s, y)
+        self.assertLess(np.mean(et[-50:]), np.mean(ef[-50:]),
+                        "forgetting readout should track the new rule better")
 
 
 if __name__ == "__main__":

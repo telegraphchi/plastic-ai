@@ -71,6 +71,10 @@ python3 demo_brain.py
 # Memory of order: a frozen recurrent reservoir recalls earlier clips (a snapshot can't);
 # memory fades with distance, and a bigger reservoir remembers more
 python3 demo_temporal.py
+
+# Continual (online) training: an RLS readout tracks a drifting rule clip-by-clip,
+# while a once-trained readout goes stale
+python3 demo_continual.py
 ```
 
 > Note: this machine has `python3` (not `python`).
@@ -90,7 +94,7 @@ python3 demo_temporal.py
 | `baseline.py` | numpy MLP, trained then frozen (the static model) |
 | `plastic.py` | frozen backbone + Hebbian fast-weights (the plastic model) |
 | `brain.py` | one shared trunk + several localized ability heads, each with its own fast memory H |
-| `temporal.py` | frozen recurrent reservoir (Echo State Net) = memory of order; + plastic readout |
+| `temporal.py` | frozen recurrent reservoir (Echo State Net) = memory of order; + plastic readout; + online RLS readout |
 | `experiment.py` | replay clips through both models, record errors |
 | `metrics.py` | learning-curve plot + JSON summary |
 | `recorder.py` | record + label voice clips via arecord (skips silent clips via VAD) |
@@ -100,6 +104,7 @@ python3 demo_temporal.py
 | `demo_persist.py` | demo: how serializing (save/load H) preserves personalization across a restart |
 | `demo_brain.py` | demo: shared trunk + two abilities (mood, stress) — independent personalization + localization |
 | `demo_temporal.py` | demo: reservoir memory of order — recall earlier clips, memory fades with distance, size helps |
+| `demo_continual.py` | demo: online (RLS) readout tracks a drifting rule clip-by-clip; batch-once goes stale |
 | `scenario.py` | story-driven test: one person ('Maya') over a drifting week |
 | `config.py` | shared constants and seeds |
 | `e2e_test.sh` | end-to-end test of the whole pipeline |
